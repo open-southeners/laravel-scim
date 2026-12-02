@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use OpenSoutheners\LaravelScim\Attributes\ScimSchemaAttribute;
 use Symfony\Component\TypeInfo\Type;
 
+/**
+ * @template TModel of Model = Model
+ */
 abstract readonly class ScimSchema implements Arrayable
 {
     public ?string $id;
@@ -76,7 +79,9 @@ abstract readonly class ScimSchema implements Arrayable
             $coerced[$paramMeta->name] = $value;
         }
 
-        return new static(...$coerced);
+        $schemaClass = static::class;
+
+        return new $schemaClass(...$coerced);
     }
 
     /**
@@ -141,6 +146,8 @@ abstract readonly class ScimSchema implements Arrayable
 
     /**
      * Create a schema instance from an Eloquent model.
+     *
+     * @param  TModel  $model
      */
     public static function fromModel(Model $model): static
     {
@@ -199,12 +206,16 @@ abstract readonly class ScimSchema implements Arrayable
     }
 
     /**
-     * Convert the schema to a new Eloquent model instance (unsaved).
+     * Convert the schema to an unsaved Eloquent model, reusing the supplied instance.
+     *
+     * @param  TModel|null  $model
+     * @return TModel
      */
     public function toModel(?Model $model = null): Model
     {
         if (! $model) {
             $repository = app(Repository::class);
+            /** @var class-string<TModel>|null $modelClass */
             $modelClass = $repository->getModelForSchema(static::class);
 
             if (! $modelClass) {
@@ -219,6 +230,9 @@ abstract readonly class ScimSchema implements Arrayable
 
     /**
      * Apply schema attribute values to an existing model (unsaved).
+     *
+     * @param  TModel  $model
+     * @return TModel
      */
     public function applyToModel(Model $model): Model
     {

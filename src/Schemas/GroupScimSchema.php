@@ -3,9 +3,14 @@
 namespace OpenSoutheners\LaravelScim\Schemas;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use OpenSoutheners\LaravelScim\GroupMember;
 use OpenSoutheners\LaravelScim\ScimSchema;
 
+/**
+ * @template TModel of Model = Model
+ * @extends ScimSchema<TModel>
+ */
 readonly class GroupScimSchema extends ScimSchema
 {
     public ?string $displayName;
