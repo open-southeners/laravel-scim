@@ -2,7 +2,20 @@
 
 ## From 0.1.x to 0.2.0
 
-Version 0.2.0 is a non-breaking release. All existing code continues to work. However, some patterns are now deprecated.
+### Custom model mapping overrides
+
+Both published `0.1.x` releases declare `fromModel()` and `toModel()` on `ScimSchema`. If your schema already defined either method, use a compatible signature when upgrading from a build without those declarations.
+
+```php
+use Illuminate\Database\Eloquent\Model;
+
+public static function fromModel(Model $model): static
+public function toModel(?Model $model = null): Model
+```
+
+In `fromModel()`, accept any Eloquent `Model` at the signature level, check the concrete type inside the method if needed, and return a late-bound instance such as `new static(...)`. For `toModel()`, retain the optional argument and use it when supplied. You may declare a concrete Eloquent subtype such as `User` as the return type.
+
+In `0.2.0`, add `@extends UserScimSchema<User>` (using your imported user model and base schema) to identify the associated model for static analysis. See [Defining Schemas](defining-schemas.md#typing-custom-model-mapping) for an example.
 
 ### What changed
 

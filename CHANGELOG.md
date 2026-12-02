@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Schema PHPDoc templates associate a schema with its Eloquent model type. The upgrade guide documents the native mapper signatures in the published `0.1.x` releases.
+
 ## [0.2.0] - 2026-03-19
 
 ### Added

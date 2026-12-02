@@ -166,6 +166,32 @@ public static function query(Builder $query): void
 }
 ```
 
+## Typing custom model mapping
+
+Schema classes can declare their registered Eloquent model in PHPDoc. For example, a user schema can add `@extends UserScimSchema<User>` with `App\Models\User` imported. The annotation tells static analysis that its mapper expects a `User` and returns a `User` from `toModel()`.
+
+```php
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use OpenSoutheners\LaravelScim\Schemas\UserScimSchema;
+
+/** @extends UserScimSchema<User> */
+readonly class MyUserSchema extends UserScimSchema
+{
+    public static function fromModel(Model $model): static
+    {
+        return parent::fromModel($model);
+    }
+
+    public function toModel(?Model $model = null): User
+    {
+        return parent::toModel($model);
+    }
+}
+```
+
+Keep the native `Model` parameter and the `static` return type on `fromModel()`. Keep the optional `?Model $model = null` parameter on `toModel()`. Register the schema with the model named in its PHPDoc.
+
 ## Customizing model creation
 
 Override `toModel()` to add logic when a SCIM resource is converted to an Eloquent model:
