@@ -7,11 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Schema PHPDoc templates associate a schema with its Eloquent model type. The upgrade guide documents the native mapper signatures in the published `0.1.x` releases.
-
-## [0.2.0] - 2026-03-19
+## [0.2.0] - 2026-12-02
 
 ### Added
 
@@ -26,9 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `EnterpriseUserScimSchema::EXTENSION_URN` constant
 - Extension namespace flattening in `SchemaRequestValidator::fromRequest()` for incoming requests
 - Config key `scim.external_id_column` for customizing the externalId database column
+- Telegram announcements for stable releases, with release notes, Composer instructions, and an Open Southeners banner
 
 ### Changed
 
+- Schema PHPDoc templates associate a schema with its Eloquent model type. The upgrade guide documents the native mapper signatures in the published `0.1.x` releases.
+- CI tests Laravel 12 and 13 on PHP 8.5 and Laravel 13 on PHP 8.6.
 - `ScimSchema::fill()` now has early-return check for already-initialized properties (safe with promoted properties)
 - `ScimSchema::fromModel()` uses `create()` factory instead of direct constructor call
 - `SchemaMapper::fromRequest()` uses `create()` factory instead of direct constructor call
