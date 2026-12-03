@@ -20,6 +20,8 @@ final class DeleteScimModel
         Gate::forUser($request->user())
             ->authorize('scim.'.$model->getTable().'.delete', [$model]);
 
+        $mapper->checkWritePrecondition($request, $model);
+
         $deleting = event(event: 'scim.model.deleting: ' . get_class($model), payload: [$model], halt: true);
 
         if ($deleting !== false && $model->delete()) {

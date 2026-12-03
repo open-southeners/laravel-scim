@@ -19,8 +19,10 @@ class ScimPaginatedResourceResponse extends PaginatedResourceResponse
 
         $defaults = [
             'totalResults' => $this->resource->resource instanceof LengthAwarePaginator ? $this->resource->resource->total() : count($paginated['data']),
-            'itemsPerPage' => $paginated['per_page'],
-            'startIndex' => $paginated['from'],
+            'itemsPerPage' => count($paginated['data']),
+            'startIndex' => $this->resource->resource instanceof LengthAwarePaginator
+                ? ($this->resource->resource->getOptions()['scimStartIndex'] ?? $paginated['from'] ?? 1)
+                : ($paginated['from'] ?? 1),
         ];
 
         if (method_exists($this->resource, 'paginationInformation') ||

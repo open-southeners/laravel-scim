@@ -3,15 +3,18 @@
 namespace OpenSoutheners\LaravelScim\Support;
 
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use OpenSoutheners\LaravelScim\Enums\ScimAuthenticationScheme;
+use OpenSoutheners\LaravelScim\Enums\ScimBadRequestErrorType;
 use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
+use OpenSoutheners\LaravelScim\Repository;
+use OpenSoutheners\LaravelScim\ScimSchema;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -38,27 +41,48 @@ class SCIM
      */
     public static function paginateQuery(Builder $query, Request $request, string $schema): LengthAwarePaginator
     {
-        $perPage = intval($request->query('count', 10));
-
-        if ($perPage === 0) {
-            $perPage = 10;
-        }
-
-        $startIndex = intval($request->query('startIndex', 1));
-
-        $currentPage = intval($startIndex/$perPage+1);
-
+        $maxResults = max(1, (int) config('scim.filter.maxResults', 100));
+        $count = min($maxResults, max(0, (int) self::queryParameter($request, 'count', 10)));
+        $startIndex = max(1, (int) self::queryParameter($request, 'startIndex', 1));
         $total = $query->toBase()->getCountForPagination();
 
-        $items = $query->get()->map(fn ($item) => $schema::fromModel($item));
+        if ($count > 0 && $total > $maxResults && filled(self::queryParameter($request, 'filter'))
+            && self::queryParameter($request, 'count') === null && self::queryParameter($request, 'startIndex') === null) {
+            throw new ScimErrorException(ScimBadRequestErrorType::TooMany);
+        }
 
-        $options = [
-            'path' => $request->path(),
-        ];
+        $items = $count === 0 ? [] : (clone $query)
+            ->orderBy($query->getModel()->getQualifiedKeyName())
+            ->offset($startIndex - 1)
+            ->limit($count)
+            ->get()
+            ->map(fn ($item) => $schema::fromModel($item));
 
-        return Container::getInstance()->makeWith(LengthAwarePaginator::class, compact(
-            'items', 'total', 'perPage', 'currentPage', 'options'
-        ));
+        return new LengthAwarePaginator($items, $total, max(1, $count), intdiv($startIndex - 1, max(1, $count)) + 1, [
+            'path' => $request->url(),
+            'scimStartIndex' => $startIndex,
+        ]);
+    }
+
+    public static function queryParameter(Request $request, string $name, mixed $default = null): mixed
+    {
+        return $request->routeIs('scim.v2.SchemaActions.search')
+            ? $request->json($name, $default)
+            : $request->query($name, $default);
+    }
+
+    /** @param class-string<ScimSchema> $schema */
+    public static function resourceSegment(string $schema): string
+    {
+        $default = Str::plural($schema::getSchemaName());
+        $repository = app(Repository::class);
+        if (($repository->getByRouteSlug($default)['schema'] ?? null) === $schema) {
+            return $default;
+        }
+
+        $model = $repository->getModelForSchema($schema);
+
+        return $model ? Str::plural(class_basename($model)) : $default;
     }
 
     /**

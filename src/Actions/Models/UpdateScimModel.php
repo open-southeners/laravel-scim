@@ -20,6 +20,8 @@ final class UpdateScimModel
         Gate::forUser($request->user())
             ->authorize('scim.' . $model->getTable() . '.update', [$model]);
 
+        $mapper->checkWritePrecondition($request, $model);
+
         $data = $mapper->newSchema($request);
 
         event(event: 'scim.model.saving: ' . get_class($model), payload: [$model, $data]);

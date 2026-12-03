@@ -36,8 +36,13 @@ final class CreateScimModel
 
         $model->refresh();
 
-        return (new ScimObjectResource($mapper->newSchema($model)))
+        $response = (new ScimObjectResource($mapper->newSchema($model)))
             ->toResponse($request)
             ->setStatusCode(Response::HTTP_CREATED);
+
+        $response->headers->set('Location', $response->headers->get('Content-Location')
+            ?? route('scim.v2.SchemaActions.show', ['schema' => $schema, 'id' => $model->getKey()]));
+
+        return $response;
     }
 }

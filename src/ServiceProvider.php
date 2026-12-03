@@ -5,12 +5,14 @@ namespace OpenSoutheners\LaravelScim;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 use Illuminate\Validation\ValidationException;
+use OpenSoutheners\LaravelScim\Enums\ScimBadRequestErrorType;
 use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -102,6 +104,12 @@ class ServiceProvider extends BaseServiceProvider
                     'scimType' => 'invalidValue',
                     'detail' => $e->getMessage(),
                 ], Response::HTTP_BAD_REQUEST);
+            }
+        });
+
+        $handler->renderable(function (UniqueConstraintViolationException $e, Request $request) {
+            if ($request->routeIs('scim.v2.*')) {
+                return (new ScimErrorException(ScimBadRequestErrorType::Uniqueness, Response::HTTP_CONFLICT))->render($request);
             }
         });
 

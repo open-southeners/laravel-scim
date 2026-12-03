@@ -67,19 +67,21 @@ Returns all available resource types with their endpoints:
             "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
             "id": "User",
             "name": "User",
-            "endpoint": "/scim/v2/Users",
+            "endpoint": "/Users",
             "schema": "urn:ietf:params:scim:schemas:core:2.0:User"
         },
         {
             "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
             "id": "Group",
             "name": "Group",
-            "endpoint": "/scim/v2/Groups",
+            "endpoint": "/Groups",
             "schema": "urn:ietf:params:scim:schemas:core:2.0:Group"
         }
     ]
 }
 ```
+
+Endpoints are relative to the SCIM base URL. Use `GET /scim/v2/ResourceTypes/User` to fetch the User resource type individually.
 
 ## Identity provider setup
 

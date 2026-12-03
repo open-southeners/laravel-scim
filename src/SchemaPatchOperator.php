@@ -175,6 +175,19 @@ class SchemaPatchOperator
 
     public function replaceValueInPath(array $data, string $path, mixed $value): array
     {
+        [$root, $filter] = $this->parsePath($path);
+        if ($filter !== null) {
+            [$filterPath, $operator, $filterValue] = $this->parseFilter($filter);
+            if ($operator !== 'eq') {
+                throw new ScimErrorException(ScimBadRequestErrorType::InvalidFilter);
+            }
+
+            $matches = array_filter((array) ($data[$root] ?? []), fn ($item) => $this->matchesFilter($item, $filterPath, $operator, $filterValue));
+            if ($matches === []) {
+                throw new ScimErrorException(ScimBadRequestErrorType::NoTarget);
+            }
+        }
+
         $this->setValueAt($data, $path, $value, true);
 
         return $data;

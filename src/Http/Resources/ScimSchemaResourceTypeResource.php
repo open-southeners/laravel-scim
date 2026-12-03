@@ -2,7 +2,7 @@
 
 namespace OpenSoutheners\LaravelScim\Http\Resources;
 
-use Illuminate\Support\Str;
+use OpenSoutheners\LaravelScim\Support\SCIM;
 
 class ScimSchemaResourceTypeResource extends ScimSchemaResource
 {
@@ -14,17 +14,21 @@ class ScimSchemaResourceTypeResource extends ScimSchemaResource
      */
     public function toArray($request)
     {
+        $name = $this->resource::getSchemaName();
+        $schemas = $this->resource::getSchemaUrns();
+
         return [
             'schemas' => [
                 'urn:ietf:params:scim:schemas:core:2.0:ResourceType'
             ],
-            'id' => $this->resource::getSchemaName(),
-            'name' => $this->resource::getSchemaName(),
+            'id' => $name,
+            'name' => $name,
             'description' => $this->resource::getSchemaDescription(),
-            'schema' => $this->resource::getSchemaUrns()[0],
-            'endpoint' => route('scim.v2.SchemaActions.index', Str::plural($this->resource::getSchemaName())),
+            'schema' => $schemas[0],
+            'schemaExtensions' => array_map(fn ($urn) => ['schema' => $urn, 'required' => false], array_slice($schemas, 1)),
+            'endpoint' => '/'.SCIM::resourceSegment($this->resource),
             'meta' => [
-                // 'location' => ,
+                'location' => route('scim.v2.ResourceTypes.show', ['id' => $name]),
                 'resourceType' => 'ResourceType'
             ]
         ];

@@ -5,12 +5,16 @@ namespace OpenSoutheners\LaravelScim;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use OpenSoutheners\LaravelScim\Actions\Schemas\ExtractPropertiesFromSchema;
 use OpenSoutheners\LaravelScim\Enums\ScimAttributeMutability;
 use OpenSoutheners\LaravelScim\Enums\ScimAttributeUniqueness;
+use OpenSoutheners\LaravelScim\Enums\ScimBadRequestErrorType;
+use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
 use OpenSoutheners\LaravelScim\Support\SCIM;
 
 class SchemaRequestValidator
@@ -81,7 +85,17 @@ class SchemaRequestValidator
             }
         }
 
-        $validated = Validator::validate($input, $rules);
+        try {
+            $validated = Validator::validate($input, $rules);
+        } catch (ValidationException $exception) {
+            foreach ($exception->validator->failed() as $name => $checks) {
+                if (isset($checks['Unique'])) {
+                    throw new ScimErrorException(ScimBadRequestErrorType::Uniqueness, Response::HTTP_CONFLICT, $exception->validator->errors()->first($name));
+                }
+            }
+
+            throw $exception;
+        }
         $schema = $this->schema::create($isPatchOp ? $validated + $data : $validated);
         $schema->setRequestAttributes($validated);
 

@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use OpenSoutheners\LaravelScim\Attributes\ScimSchemaAttribute;
+use OpenSoutheners\LaravelScim\Enums\ScimBadRequestErrorType;
+use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
 use OpenSoutheners\LaravelScim\Support\SCIM;
 use ReflectionClass;
 use ReflectionNamedType;
@@ -163,7 +165,11 @@ abstract readonly class ScimSchema implements Arrayable
                     : $argument;
             }
 
-            return new $class(...$arguments);
+            try {
+                return new $class(...$arguments);
+            } catch (\TypeError $exception) {
+                throw new ScimErrorException(ScimBadRequestErrorType::InvalidValue, previous: $exception);
+            }
         }, $value);
     }
 
@@ -227,14 +233,13 @@ abstract readonly class ScimSchema implements Arrayable
     {
         $this->id = (string) $model->getKey();
         $this->externalId = $model->getAttribute(static::getExternalIdColumn());
+        $created = $model->getAttribute($model->getCreatedAtColumn());
+        $updated = $model->getAttribute($model->getUpdatedAtColumn());
         $this->meta = new SchemaMeta(
-            url: url("scim/v2/{$this->getSchemaName()}s/{$model->getKey()}"),
-            created: $model->getAttribute('created_at')
-                ? CarbonImmutable::instance($model->getAttribute('created_at'))
-                : null,
-            lastModified: $model->getAttribute('updated_at')
-                ? CarbonImmutable::instance($model->getAttribute('updated_at'))
-                : null,
+            url: route('scim.v2.SchemaActions.show', ['schema' => SCIM::resourceSegment(static::class), 'id' => $this->id]),
+            created: $created === null ? null : CarbonImmutable::parse($created),
+            lastModified: $updated === null ? null : CarbonImmutable::parse($updated),
+            resourceType: static::getSchemaName(),
         );
     }
 
@@ -423,6 +428,10 @@ abstract readonly class ScimSchema implements Arrayable
             }
 
             $propertyValue = $property->getValue($this);
+
+            if ($property->getName() === 'externalId' && $propertyValue === null) {
+                continue;
+            }
 
             if ($propertyValue instanceof CarbonInterface) {
                 $propertyValue = $propertyValue->toIso8601String();

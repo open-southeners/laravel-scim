@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Honor SCIM pagination offsets and count-only queries, and provide individual resource-type discovery with base-relative endpoints.
+- Return canonical resource metadata and location headers. Support attribute projection and POST search for registered resources.
+- Report SCIM errors for duplicate values, stale write preconditions, malformed collection entries, and unmatched filtered replacements.
+
 ## [0.3.0] - 2026-12-03
 
 ### Security

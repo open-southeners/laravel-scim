@@ -200,6 +200,31 @@ class TenantProvisioningTest extends TestCase
         $this->assertSame('viewer', $account->refresh()->stored_roles[0]['value']);
     }
 
+    public function testReplacingAnUnmatchedFilteredValueReturnsNoTarget(): void
+    {
+        $account = $this->account('local');
+        $account->update(['stored_roles' => [['value' => 'viewer']]]);
+
+        $this->patchAccount($account, [
+            'op' => 'replace',
+            'path' => 'roles[value eq "missing"].value',
+            'value' => 'admin',
+        ])->assertStatus(400)->assertJsonPath('scimType', 'noTarget');
+
+        $this->assertSame([['value' => 'viewer']], $account->refresh()->stored_roles);
+    }
+
+    public function testBooleanListFiltersRejectOrderingOperators(): void
+    {
+        $this->account('local');
+
+        $this->getJson('/scim/v2/Users?'.http_build_query(['filter' => 'active gt true']))
+            ->assertStatus(400)->assertJsonPath('scimType', 'invalidFilter');
+
+        $this->getJson('/scim/v2/Users?'.http_build_query(['filter' => 'active eq TRUE']))
+            ->assertOk()->assertJsonCount(1, 'Resources');
+    }
+
     public function testDeletingListenerCanKeepTheSharedModel(): void
     {
         $account = $this->account('local');

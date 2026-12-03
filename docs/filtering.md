@@ -60,6 +60,8 @@ GET /scim/v2/Users?startIndex=1&count=25
 | `startIndex` | `1` | 1-based index of the first result |
 | `count` | `10` | Number of results per page |
 
+Use `count=0` to read `totalResults` with an empty `Resources` list. The response's `itemsPerPage` is the number of resources actually returned.
+
 The response includes pagination metadata:
 
 ```json
@@ -83,4 +85,8 @@ The `filter.maxResults` config limits how many results can be returned per page:
 ],
 ```
 
-If a client requests more than this via `count`, the limit is capped.
+An explicit `count` is capped at this limit. A filtered query with neither `startIndex` nor `count` returns `400 tooMany` when the result exceeds the limit.
+
+## POST search
+
+Send a SCIM SearchRequest to `POST /scim/v2/Users/.search` or `POST /scim/v2/Groups/.search`. The JSON body accepts `filter`, `startIndex`, `count`, `attributes`, and `excludedAttributes`.

@@ -50,6 +50,17 @@ final class SchemaMapper implements Responsable
         return $this->queryResolver->getModel();
     }
 
+    public function checkWritePrecondition(Request $request, Model $model): void
+    {
+        $ifMatch = $request->headers->get('If-Match');
+        if ($ifMatch === null || trim($ifMatch) === '*') {
+            return;
+        }
+
+        $version = $this->newSchema($model)->meta->version ?? null;
+        abort_unless($version !== null && in_array($version, array_map('trim', explode(',', $ifMatch)), true), 412);
+    }
+
     /**
      * @param  \Illuminate\Http\Request  $request
      * @return \Symfony\Component\HttpFoundation\Response

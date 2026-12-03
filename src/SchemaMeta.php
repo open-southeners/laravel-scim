@@ -12,17 +12,19 @@ readonly class SchemaMeta implements Arrayable
         public ?string $url = null,
         public ?CarbonImmutable $created = null,
         public ?CarbonImmutable $lastModified = null,
+        public ?string $resourceType = null,
     ) {
         //
     }
 
     public function toArray(): array
     {
-        return [
+        return array_filter([
             'version' => $this->version,
-            'url' => $this->url,
+            'location' => $this->url,
             'created' => $this->created?->toIso8601ZuluString(),
             'lastModified' => $this->lastModified?->toIso8601ZuluString(),
-        ];
+            'resourceType' => $this->resourceType,
+        ], fn ($value) => $value !== null);
     }
 }
