@@ -1,6 +1,10 @@
 # Upgrade Guide
 
-## From 0.2.0 to 0.3.0
+## From 0.2.0 to 0.4.0
+
+### Response metadata and discovery
+
+Use `meta.location` in JSON responses. The PHP `SchemaMeta::$url` property still supplies this value. Resource type endpoints such as `/Users` are relative to your SCIM base URL. Clients can request an exact page with `startIndex` and `count`, or request the total with `count=0`.
 
 ### Single-resource scoping and authorization
 

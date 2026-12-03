@@ -7,13 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Honor SCIM pagination offsets and count-only queries, and provide individual resource-type discovery with base-relative endpoints.
-- Return canonical resource metadata and location headers. Support attribute projection and POST search for registered resources.
-- Report SCIM errors for duplicate values, stale write preconditions, malformed collection entries, and unmatched filtered replacements.
-
-## [0.3.0] - 2026-12-03
+## [0.4.0] - 2026-12-03
 
 ### Security
 
@@ -24,9 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Persist only validated attributes supplied by the request. Complex attributes require a cast, setter, or relationship mapping. Save the model and sync relationships in one transaction.
 - Allow the deleting event listener to cancel model deletion while the SCIM route still returns 204.
+- Return canonical resource metadata and location headers. Resource type endpoints are relative to the SCIM base URL.
+
+### Added
+
+- Support individual resource-type discovery, attribute projection, and POST search for registered resources.
 
 ### Fixed
 
+- Honor SCIM pagination offsets and count-only queries.
+- Report SCIM errors for duplicate values, stale write preconditions, malformed collection entries, and unmatched filtered replacements.
 - Remove only the listed group members when Entra sends a PATCH remove with a value.
 - Accept pathless PATCH attribute maps, string booleans, and case-insensitive attribute paths. Return SCIM errors for unsupported PATCH filters and unexpected exceptions.
 - Ignore extra value-object keys and supply defaults for optional user role fields.
