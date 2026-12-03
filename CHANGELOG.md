@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
+### Security
+
+- Resolve SCIM show, update, and delete actions through the schema's query scope. Scope custom route bindings and pass the resolved model to the view gate.
+- Group client list filters so an OR filter cannot escape the schema's scope.
+
+### Changed
+
+- Persist only validated attributes supplied by the request. Complex attributes require a cast, setter, or relationship mapping. Save the model and sync relationships in one transaction.
+- Allow the deleting event listener to cancel model deletion while the SCIM route still returns 204.
+
+### Fixed
+
+- Remove only the listed group members when Entra sends a PATCH remove with a value.
+- Accept pathless PATCH attribute maps, string booleans, and case-insensitive attribute paths. Return SCIM errors for unsupported PATCH filters and unexpected exceptions.
+- Ignore extra value-object keys and supply defaults for optional user role fields.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

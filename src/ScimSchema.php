@@ -4,11 +4,18 @@ namespace OpenSoutheners\LaravelScim;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Database\Eloquent\Castable;
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+use Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use OpenSoutheners\LaravelScim\Attributes\ScimSchemaAttribute;
+use OpenSoutheners\LaravelScim\Support\SCIM;
+use ReflectionClass;
+use ReflectionNamedType;
+use ReflectionProperty;
 use Symfony\Component\TypeInfo\Type;
 
 /**
@@ -21,6 +28,9 @@ abstract readonly class ScimSchema implements Arrayable
     public ?string $externalId;
 
     public ?SchemaMeta $meta;
+
+    /** @var array<string, true> */
+    private array $requestAttributes;
 
     abstract public static function getSchemaName(): string;
 
@@ -49,34 +59,17 @@ abstract readonly class ScimSchema implements Arrayable
         $coerced = [];
 
         foreach ($metadata->parameters as $paramMeta) {
-            // Support both named and positional args
-            $value = $args[$paramMeta->name] ?? $args[$paramMeta->position] ?? null;
-
-            $parentType = $paramMeta->parentType;
-
-            if ($parentType instanceof Type\NullableType) {
-                $parentType = $parentType->getWrappedType();
+            if (array_key_exists($paramMeta->name, $args)) {
+                $value = $args[$paramMeta->name];
+            } elseif (array_key_exists($paramMeta->position, $args)) {
+                $value = $args[$paramMeta->position];
+            } elseif ($paramMeta->hasDefault) {
+                continue;
+            } else {
+                $value = null;
             }
 
-            if ($parentType instanceof Type\CollectionType && is_array($value)) {
-                $collectionValueType = (string) $parentType->getCollectionValueType();
-
-                $collectedValue = [];
-
-                foreach ($value as $item) {
-                    if ($parentType->getCollectionValueType()->accepts($item)) {
-                        $collectedValue[] = $item;
-                    } elseif (is_array($item)) {
-                        $collectedValue[] = new $collectionValueType(...$item);
-                    } else {
-                        $collectedValue[] = $item;
-                    }
-                }
-
-                $value = $collectedValue;
-            }
-
-            $coerced[$paramMeta->name] = $value;
+            $coerced[$paramMeta->name] = self::coerceCollection($paramMeta->parentType, $value);
         }
 
         $schemaClass = static::class;
@@ -110,38 +103,68 @@ abstract readonly class ScimSchema implements Arrayable
         foreach ($metadata->parameters as $paramMeta) {
             $value = $argValues[$paramMeta->position] ?? null;
 
-            $parentType = $paramMeta->parentType;
+            $this->{$paramMeta->name} = self::coerceCollection($paramMeta->parentType, $value);
+        }
+    }
 
-            if ($parentType instanceof Type\NullableType) {
-                $parentType = $parentType->getWrappedType();
+    private static function collectionType(?Type $type): ?Type\CollectionType
+    {
+        if ($type instanceof Type\NullableType) {
+            $type = $type->getWrappedType();
+        }
+
+        return $type instanceof Type\CollectionType ? $type : null;
+    }
+
+    private static function coerceCollection(?Type $type, mixed $value): mixed
+    {
+        $collectionType = self::collectionType($type);
+
+        if (! $collectionType || ! is_array($value)) {
+            return $value;
+        }
+
+        $itemType = $collectionType->getCollectionValueType();
+        $class = (string) $itemType;
+
+        if (! class_exists($class)) {
+            return $value;
+        }
+
+        $parameters = (new ReflectionClass($class))->getConstructor()?->getParameters() ?? [];
+
+        return array_map(function ($item) use ($class, $parameters) {
+            if (! is_array($item)) {
+                return $item;
             }
 
-            if (!$parentType || ($parentType->accepts($value) && !$parentType instanceof Type\CollectionType)) {
-                $this->{$paramMeta->name} = $value;
-
-                continue;
+            $known = array_change_key_case($item);
+            if (array_key_exists('$ref', $known)) {
+                $known['ref'] ??= $known['$ref'];
             }
 
-            if ($parentType instanceof Type\CollectionType && is_array($value)) {
-                $collectionValueType = (string) $parentType->getCollectionValueType();
+            $arguments = [];
+            foreach ($parameters as $parameter) {
+                $name = $parameter->getName();
+                $key = strtolower($name);
+                $position = $parameter->getPosition();
 
-                $collectedValue = [];
-
-                foreach ($value as $item) {
-                    if ($parentType->getCollectionValueType()->accepts($item)) {
-                        $collectedValue[] = $item;
-                    } elseif (is_array($item)) {
-                        $collectedValue[] = new $collectionValueType(...$item);
-                    } else {
-                        $collectedValue[] = $item;
-                    }
+                if (array_key_exists($key, $known)) {
+                    $argument = $known[$key];
+                } elseif (array_key_exists($position, $known)) {
+                    $argument = $known[$position];
+                } else {
+                    continue;
                 }
 
-                $value = $collectedValue;
+                $parameterType = $parameter->getType();
+                $arguments[$name] = $parameterType instanceof ReflectionNamedType && $parameterType->getName() === 'bool'
+                    ? SCIM::normalizeBoolean($argument)
+                    : $argument;
             }
 
-            $this->{$paramMeta->name} = $value;
-        }
+            return new $class(...$arguments);
+        }, $value);
     }
 
     /**
@@ -176,7 +199,17 @@ abstract readonly class ScimSchema implements Arrayable
                 }
             } else {
                 $modelAttribute = $paramMeta->scimAttribute?->modelAttribute ?? $paramMeta->name;
-                $args[] = $model->getAttribute($modelAttribute);
+                $value = $model->getAttribute($modelAttribute);
+                if (self::collectionType($paramMeta->parentType)) {
+                    $value = match (true) {
+                        $value instanceof Arrayable => $value->toArray(),
+                        is_object($value) => (array) $value,
+                        is_scalar($value) => null,
+                        default => $value,
+                    };
+                }
+
+                $args[] = $value;
             }
         }
 
@@ -229,7 +262,22 @@ abstract readonly class ScimSchema implements Arrayable
     }
 
     /**
+     * Record the validated attributes supplied by a SCIM write request.
+     *
+     * @internal
+     */
+    public function setRequestAttributes(array $attributes): void
+    {
+        $this->requestAttributes = array_fill_keys(array_keys($attributes), true);
+
+        if (array_key_exists('externalId', $attributes) && ! (new ReflectionProperty(self::class, 'externalId'))->isInitialized($this)) {
+            $this->externalId = $attributes['externalId'];
+        }
+    }
+
+    /**
      * Apply schema attribute values to an existing model (unsaved).
+     * For SCIM requests, the default mapper applies only supplied attributes.
      *
      * @param  TModel  $model
      * @return TModel
@@ -237,22 +285,76 @@ abstract readonly class ScimSchema implements Arrayable
     public function applyToModel(Model $model): Model
     {
         $metadata = SchemaMetadataCache::for(static::class);
+        $columns = null;
 
         foreach ($metadata->writableParams as $paramMeta) {
-            if (! property_exists($this, $paramMeta->name) || ! isset($this->{$paramMeta->name})) {
+            $name = $paramMeta->name;
+
+            if (! $this->shouldApplyAttribute($name)) {
                 continue;
             }
 
-            $modelAttribute = $paramMeta->scimAttribute?->modelAttribute ?? $paramMeta->name;
-            $model->setAttribute($modelAttribute, $this->{$paramMeta->name});
+            $value = $this->{$name};
+            $modelAttribute = $paramMeta->scimAttribute?->modelAttribute ?? $name;
+            $hasMutator = $model->hasSetMutator($modelAttribute) || $model->hasAttributeSetMutator($modelAttribute);
+            $cast = $model->getCasts()[$modelAttribute] ?? '';
+            $castClass = explode(':', $cast, 2)[0];
+            $jsonCast = in_array($cast, ['array', 'json', 'object', 'collection', 'encrypted:array', 'encrypted:json', 'encrypted:object', 'encrypted:collection'], true);
+            $customCast = is_a($castClass, Castable::class, true)
+                || is_a($castClass, CastsAttributes::class, true) || is_a($castClass, CastsInboundAttributes::class, true);
+            $complex = $paramMeta->scimAttribute?->multiValued || self::collectionType($paramMeta->parentType)
+                || is_array($value) || is_object($value);
+
+            if ($complex && ! $hasMutator && ! $jsonCast && ! $customCast) {
+                continue;
+            }
+
+            if (! $hasMutator && ! $customCast && ! self::hasColumn($model, $modelAttribute, $columns)) {
+                continue;
+            }
+
+            if ($jsonCast && ! $hasMutator) {
+                if ($value instanceof Arrayable) {
+                    $value = $value->toArray();
+                } elseif (is_array($value)) {
+                    $value = array_map(fn ($item) => $item instanceof Arrayable ? $item->toArray() : $item, $value);
+                }
+            }
+
+            $model->setAttribute($modelAttribute, $value);
         }
 
-        // Set externalId if provided
-        if (isset($this->externalId) && $this->externalId !== null) {
-            $model->setAttribute(static::getExternalIdColumn(), $this->externalId);
+        if ($this->shouldApplyAttribute('externalId')) {
+            $column = static::getExternalIdColumn();
+            if ($model->hasSetMutator($column) || $model->hasAttributeSetMutator($column)
+                || self::hasColumn($model, $column, $columns)) {
+                $model->setAttribute($column, $this->externalId);
+            }
         }
 
         return $model;
+    }
+
+    private static function hasColumn(Model $model, string $attribute, ?array &$columns): bool
+    {
+        if (array_key_exists($attribute, $model->getAttributes())) {
+            return true;
+        }
+
+        $columns ??= $model->getConnection()->getSchemaBuilder()->getColumnListing($model->getTable());
+
+        return in_array($attribute, $columns, true);
+    }
+
+    protected function shouldApplyAttribute(string $name): bool
+    {
+        if (! isset($this->requestAttributes)) {
+            return isset($this->{$name});
+        }
+
+        return isset($this->requestAttributes[$name])
+            && property_exists($this, $name)
+            && (new ReflectionProperty($this, $name))->isInitialized($this);
     }
 
     /**
@@ -265,7 +367,7 @@ abstract readonly class ScimSchema implements Arrayable
         foreach ($metadata->relationshipParams as $paramMeta) {
             $paramName = $paramMeta->name;
 
-            if (! property_exists($this, $paramName)) {
+            if (! $this->shouldApplyAttribute($paramName)) {
                 continue;
             }
 
@@ -298,7 +400,7 @@ abstract readonly class ScimSchema implements Arrayable
                     }
 
                     return $item;
-                })->filter()->values()->all();
+                })->filter(fn ($id) => $id !== null && $id !== '')->values()->all();
 
                 $relation->sync($ids);
             }

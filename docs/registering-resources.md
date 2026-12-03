@@ -92,16 +92,16 @@ class Group extends Model
 
 ## Custom route binding
 
-If your model uses UUIDs or another non-standard key, implement `resolveScimRouteBinding`:
+SCIM uses the model's Eloquent primary key, including string keys such as UUIDs. To resolve an alternate identifier, implement `resolveScimRouteBinding`:
 
 ```php
 class User extends Authenticatable
 {
     public function resolveScimRouteBinding(string $value): ?static
     {
-        return static::where('uuid', $value)->first();
+        return static::where('scim_alias', $value)->first();
     }
 }
 ```
 
-When this method exists, the package uses it instead of Laravel's default `resolveRouteBinding`.
+The package uses the returned primary key to look up the model in the schema's `query()` scope. A missing alias or a model outside that scope returns 404.

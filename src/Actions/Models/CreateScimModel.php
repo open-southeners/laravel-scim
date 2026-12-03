@@ -26,9 +26,10 @@ final class CreateScimModel
         event(event: 'scim.model.saving: ' . get_class($model), payload: [$model, $data]);
         event(event: 'scim.model.creating: ' . get_class($model), payload: [$model, $data]);
 
-        $model->save();
-
-        $data->syncRelationships($model);
+        $model->getConnection()->transaction(function () use ($model, $data) {
+            $model->save();
+            $data->syncRelationships($model);
+        });
 
         event(event: 'scim.model.created: ' . get_class($model), payload: [$model, $data]);
         event(event: 'scim.model.saved: ' . get_class($model), payload: [$model, $data]);

@@ -5,6 +5,8 @@ namespace OpenSoutheners\LaravelScim\Actions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use OpenSoutheners\LaravelScim\Actions\Schemas\GetModelScimAttributesMap;
+use OpenSoutheners\LaravelScim\Enums\ScimBadRequestErrorType;
+use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
 
 class ApplyScimFiltersToQuery
 {
@@ -14,9 +16,11 @@ class ApplyScimFiltersToQuery
      */
     public function handle($query, Request $request, string $schema): void
     {
-        $attributesMap = app(GetModelScimAttributesMap::class)->handle($schema);
+        $attributesMap = array_change_key_case(app(GetModelScimAttributesMap::class)->handle($schema));
+        $attributesMap['id'] = $query->getModel()->getQualifiedKeyName();
+        $attributesMap['externalid'] = $schema::getExternalIdColumn();
 
-        $filterAttributeOperators = '/( and | or | not )/m';
+        $filterAttributeOperators = '/( and | or | not )/im';
 
         $requestFilters = $request->get('filter', '');
 
@@ -33,9 +37,10 @@ class ApplyScimFiltersToQuery
 
             $value = trim($value, '"');
 
-            $attributeOperator = trim($matches[$i - 1][0] ?? 'and');
+            $attributeOperator = strtolower(trim($matches[$i - 1][0] ?? 'and'));
 
-            $attribute = $attributesMap[$field] ?? $field;
+            $attribute = $attributesMap[strtolower($field)] ?? throw new ScimErrorException(ScimBadRequestErrorType::InvalidFilter);
+            $filterOperator = strtolower($filterOperator);
 
             $operator = match ($filterOperator) {
                 'eq' => '=',
@@ -47,7 +52,7 @@ class ApplyScimFiltersToQuery
                 'ge' => '>=',
                 'lt' => '<',
                 'le' => '<=',
-                default => '=',
+                default => throw new ScimErrorException(ScimBadRequestErrorType::InvalidFilter),
             };
 
             if ($operator === 'LIKE') {

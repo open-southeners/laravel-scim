@@ -10,7 +10,9 @@ use ReflectionProperty;
 use Symfony\Component\PropertyInfo\Extractor\PhpStanExtractor;
 use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
 use Symfony\Component\PropertyInfo\PropertyInfoExtractor;
+use Symfony\Component\TypeInfo\Type\CollectionType;
 use Symfony\Component\TypeInfo\Type\NullableType;
+use Symfony\Component\TypeInfo\Type\ObjectType;
 
 class ExtractPropertiesFromSchema
 {
@@ -31,7 +33,7 @@ class ExtractPropertiesFromSchema
 
         $defaultSchema = $this->extractSchemaFromProps($extractor, $reflectionClass, $reflectionClass->getProperties(ReflectionProperty::IS_PUBLIC));
 
-        return $this->extractSchemaFromProps($extractor, $reflectionClass, $reflectionClass->getConstructor()->getParameters(), $defaultSchema);
+        return $this->extractSchemaFromProps($extractor, $reflectionClass, $reflectionClass->getConstructor()?->getParameters() ?? [], $defaultSchema);
     }
 
     /**
@@ -69,10 +71,9 @@ class ExtractPropertiesFromSchema
                 default => $propertyBuiltinType,
             };
 
-            if ($propertyBuiltinType === 'array') {
-                // TODO: Weak check only by NullableType...
-                $propertyCollectionType = ($propertyType instanceof NullableType ? $propertyType->getWrappedType() : $propertyType)->getCollectionValueType();
-
+            $collection = $propertyType instanceof NullableType ? $propertyType->getWrappedType() : $propertyType;
+            $propertyCollectionType = $collection instanceof CollectionType ? $collection->getCollectionValueType() : null;
+            if ($propertyCollectionType instanceof ObjectType) {
                 $propertyCollectionReflectionClass = new ReflectionClass($propertyCollectionType->getClassName());
 
                 $attribute['subAttributes'] = $this->extractSchemaFromProps(

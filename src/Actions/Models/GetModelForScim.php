@@ -4,7 +4,6 @@ namespace OpenSoutheners\LaravelScim\Actions\Models;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use OpenSoutheners\LaravelScim\Repository;
 use OpenSoutheners\LaravelScim\SchemaMapper;
 
 final class GetModelForScim
@@ -14,17 +13,12 @@ final class GetModelForScim
         SchemaMapper $mapper,
         string $schema,
         string $id,
-        Repository $scim,
     ) {
-        $schemaClass = $scim->getByRouteSlug($schema)['schema'];
+        $model = $mapper->getResult();
 
         Gate::forUser($request->user())
-            ->authorize('scim.' . $mapper->getModel()->getTable() . '.view', [$id]);
+            ->authorize('scim.' . $model->getTable() . '.view', [$model]);
 
-        return $mapper->applyQuery(function ($query) use ($schemaClass, $id) {
-            $schemaClass::query($query);
-
-            $query->where('id', intval($id));
-        });
+        return $mapper;
     }
 }

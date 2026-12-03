@@ -22,6 +22,15 @@ class SCIM
         return 'urn:ietf:params:scim:schemas:core:2.0:'.$suffix;
     }
 
+    public static function normalizeBoolean(mixed $value): mixed
+    {
+        return is_string($value) ? match (strtolower($value)) {
+            'true' => true,
+            'false' => false,
+            default => $value,
+        } : $value;
+    }
+
     /**
      * Paginate query builder using SCIM query parameters from request.
      *

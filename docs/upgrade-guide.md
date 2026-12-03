@@ -1,5 +1,21 @@
 # Upgrade Guide
 
+## From 0.2.0 to 0.3.0
+
+### Single-resource scoping and authorization
+
+Show, update, and delete now resolve the model within the schema's `query()` scope using its Eloquent primary key. A resource outside that scope returns 404. The `scim.{table}.view` gate receives the resolved model, so update any view gate that expects an ID. If you use an alternate route identifier, implement `resolveScimRouteBinding()` to resolve it. The package checks the returned model's key against the scope before using it.
+
+### Model writes
+
+The default `applyToModel(Model $model): Model` applies only validated attributes supplied by the request. PATCH uses the affected operation paths. POST and PUT use the fields in the request body. Omitted values leave existing values and model defaults intact. Relationship synchronization follows the same selection.
+
+Use an Eloquent JSON or custom cast, a setter, or a SCIM relationship mapping for complex and multi-valued attributes. An attribute mapped to a scalar column through `modelAttribute` alone skips complex values. Override `applyToModel()` to control which fields SCIM may write, for example when it operates on a tenant membership tied to a shared global record. Overrides can use `shouldApplyAttribute($name)` to check whether the request supplied an attribute. Override `syncRelationships()` separately when the relationship write also needs custom handling.
+
+### Tenant-aware deletion
+
+The `scim.model.deleting: {model class}` event is haltable. A listener can detach the tenant membership and return `false` to skip model deletion. The API still returns 204, and `scim.model.deleted` fires only when the model is deleted. See [Events](events.md#delete-resource-delete).
+
 ## From 0.1.x to 0.2.0
 
 ### Custom model mapping overrides

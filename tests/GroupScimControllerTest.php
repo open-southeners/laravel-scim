@@ -251,7 +251,7 @@ class GroupScimControllerTest extends TestCase
                 'Operations' => [
                     [
                         'op' => 'replace',
-                        'path' => 'displayName',
+                        'path' => 'DisplayName',
                         'value' => 'Platform Engineering',
                     ],
                 ],
@@ -319,6 +319,41 @@ class GroupScimControllerTest extends TestCase
 
         $response->assertOk();
 
+        $this->assertDatabaseCount('group_user', 0);
+    }
+
+    public function testEntraPatchRemoveWithValuesKeepsOtherGroupMembers(): void
+    {
+        $alice = UserFactory::new()->create();
+        $bob = UserFactory::new()->create();
+        $group = GroupFactory::new()->create();
+        $group->members()->attach([$alice->getKey(), $bob->getKey()]);
+
+        $this->patchJson('/scim/v2/Groups/'.$group->getKey(), [
+            'schemas' => ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            'Operations' => [[
+                'op' => 'Remove',
+                'path' => 'Members',
+                'value' => [['Value' => (string) $alice->getKey()]],
+            ]],
+        ])->assertOk()->assertJsonCount(1, 'members');
+
+        $this->assertSame([$bob->getKey()], $group->members()->pluck('users.id')->all());
+    }
+
+    public function testGroupPatchRollsBackScalarChangesIfMembershipSyncFails(): void
+    {
+        $group = GroupFactory::new()->create(['name' => 'Engineering']);
+
+        $this->patchJson('/scim/v2/Groups/'.$group->getKey(), [
+            'schemas' => ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            'Operations' => [
+                ['op' => 'replace', 'path' => 'displayName', 'value' => 'Changed'],
+                ['op' => 'add', 'path' => 'members', 'value' => [['value' => '999999']]],
+            ],
+        ])->assertInternalServerError()->assertJsonPath('status', '500');
+
+        $this->assertSame('Engineering', $group->refresh()->name);
         $this->assertDatabaseCount('group_user', 0);
     }
 }

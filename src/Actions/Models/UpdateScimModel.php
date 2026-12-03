@@ -27,9 +27,10 @@ final class UpdateScimModel
 
         $data->applyToModel($model);
 
-        $model->save();
-
-        $data->syncRelationships($model);
+        $model->getConnection()->transaction(function () use ($model, $data) {
+            $model->save();
+            $data->syncRelationships($model);
+        });
 
         event(event: 'scim.model.updated: ' . get_class($model), payload: [$model, $data]);
         event(event: 'scim.model.saved: ' . get_class($model), payload: [$model, $data]);

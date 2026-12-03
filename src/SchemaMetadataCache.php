@@ -62,18 +62,22 @@ final class SchemaMetadataCache
 
         foreach ($constructorParams as $param) {
             $attributes = $param->getAttributes(ScimSchemaAttribute::class);
+            if (! $attributes && $reflectionClass->hasProperty($param->getName())) {
+                $attributes = $reflectionClass->getProperty($param->getName())->getAttributes(ScimSchemaAttribute::class);
+            }
+
             $scimAttr = $attributes ? $attributes[0]->newInstance() : null;
 
             $isRelationship = (bool) $scimAttr?->modelRelationship;
             $isReadOnly = $scimAttr?->mutability === ScimAttributeMutability::ReadOnly;
 
-            // Resolve parent type for fill() coercion
-            $parentType = null;
+            // Inherited schemas carry the collection item type for legacy constructors.
+            $parentType = $extractor->getType($schemaClass, $param->getName());
             if ($parentClass) {
                 $parentType = $extractor->getType(
                     $parentClass->getName(),
                     $param->getName(),
-                );
+                ) ?? $parentType;
             }
 
             $paramMeta = new ParameterMetadata(
@@ -83,6 +87,7 @@ final class SchemaMetadataCache
                 parentType: $parentType,
                 isRelationship: $isRelationship,
                 isReadOnly: $isReadOnly,
+                hasDefault: $param->isDefaultValueAvailable(),
             );
 
             $parameters[$param->getName()] = $paramMeta;
@@ -91,9 +96,9 @@ final class SchemaMetadataCache
             $modelAttribute = $scimAttr?->modelAttribute ?? $param->getName();
             $modelAttributeMap[$param->getName()] = $modelAttribute;
 
-            if ($isRelationship) {
+            if ($isRelationship && ! $isReadOnly) {
                 $relationshipParams[] = $paramMeta;
-            } elseif (! $isReadOnly) {
+            } elseif (! $isRelationship && ! $isReadOnly) {
                 $writableParams[] = $paramMeta;
             }
         }

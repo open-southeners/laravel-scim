@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use OpenSoutheners\LaravelScim\Actions\Schemas\ExtractPropertiesFromSchema;
 use OpenSoutheners\LaravelScim\Enums\ScimAttributeMutability;
 use OpenSoutheners\LaravelScim\Enums\ScimAttributeUniqueness;
+use OpenSoutheners\LaravelScim\Support\SCIM;
 
 class SchemaRequestValidator
 {
@@ -26,28 +27,36 @@ class SchemaRequestValidator
     public function fromRequest(Request $request, SchemaPatchOperator $patchOperator): ScimSchema
     {
         $attributes = app(ExtractPropertiesFromSchema::class)->handle($this->schema);
-
-        $rulesFromSchema = [];
-
-        $data = $request->input();
-
-        // Flatten extension-namespaced attributes (e.g., data[$urn][$attr] → data[$attr])
-        $data = $this->flattenExtensionNamespaces($data);
-
-        $isPatchOp = in_array('urn:ietf:params:scim:api:messages:2.0:PatchOp', $request->input('schemas', []));
+        $metadata = SchemaMetadataCache::for($this->schema);
+        $body = $request->isJson() ? $request->json()->all() : $request->request->all();
+        $data = $this->flattenExtensionNamespaces($body);
+        $schemas = array_change_key_case($body)['schemas'] ?? [];
+        $isPatchOp = in_array('urn:ietf:params:scim:api:messages:2.0:PatchOp', (array) $schemas, true);
 
         if ($isPatchOp) {
             $data = $patchOperator->extractDataFromPatchOp($request);
         }
 
+        $input = $isPatchOp ? array_intersect_key($data, $patchOperator->changedAttributes()) : $data;
+        $rules = ['externalId' => ['nullable', 'string']];
+
         foreach ($attributes as $attribute) {
-            if ($attribute['mutability'] === ScimAttributeMutability::ReadOnly->value) {
+            $name = $attribute['name'];
+
+            if (($attribute['mutability'] ?? null) === ScimAttributeMutability::ReadOnly->value
+                || ($isPatchOp && ! array_key_exists($name, $input))) {
                 continue;
             }
 
-            $rulesFromSchema[$attribute['name']][] = !$isPatchOp && $attribute['required'] ? 'required' : 'nullable';
+            // Omitted fields on an update keep their stored values. Required scalar
+            // attributes still reject an explicit null when present.
+            $rules[$name][] = $attribute['required'] ? 'required' : 'nullable';
 
-            $rulesFromSchema[$attribute['name']][] = match ($attribute['type']) {
+            if ($attribute['type'] === 'boolean' && array_key_exists($name, $input)) {
+                $input[$name] = SCIM::normalizeBoolean($input[$name]);
+            }
+
+            $rules[$name][] = match ($attribute['type']) {
                 'string' => 'string',
                 'integer' => 'integer',
                 'boolean' => 'boolean',
@@ -56,46 +65,32 @@ class SchemaRequestValidator
                 'binary' => 'file',
                 'reference' => 'exists',
                 'complex' => 'array',
-                default => throw new InvalidArgumentException('Invalid type: ' . $attribute['type']),
+                default => throw new InvalidArgumentException('Invalid type: '.$attribute['type']),
             };
 
-            if ($attribute['uniqueness'] === ScimAttributeUniqueness::Server->value) {
-                $metadata = SchemaMetadataCache::for($this->schema);
-                $paramMeta = $metadata->parameters[$attribute['name']] ?? null;
-                $modelAttribute = $paramMeta?->scimAttribute?->modelAttribute ?? $attribute['name'];
+            if (($attribute['uniqueness'] ?? null) === ScimAttributeUniqueness::Server->value) {
+                $model = $this->query instanceof Builder ? $this->query->getModel() : $this->query;
+                $column = $metadata->modelAttributeMap[$name] ?? $name;
+                $unique = Rule::unique($model->getTable(), $column);
 
-                $result = $this->query instanceof Model
+                $current = $this->query instanceof Model
                     ? $this->query
-                    : $this->query->first();
+                    : ($request->route('id') !== null ? $this->query?->first() : null);
 
-                $rulesFromSchema[$attribute['name']][] = Rule::unique(
-                    $this->query instanceof Builder ? $this->query->from : $this->query->getTable(),
-                    $modelAttribute
-                )->ignore($result->id);
+                $rules[$name][] = $current ? $unique->ignoreModel($current) : $unique;
             }
         }
 
-        $validatedData = Validator::validate($data, $rulesFromSchema);
+        $validated = Validator::validate($input, $rules);
+        $schema = $this->schema::create($isPatchOp ? $validated + $data : $validated);
+        $schema->setRequestAttributes($validated);
 
-        return $this->schema::create($validatedData);
+        return $schema;
     }
 
-    /**
-     * Flatten extension-namespaced attributes into top-level keys.
-     * E.g., {"urn:...enterprise:2.0:User": {"employeeNumber": "123"}} → {"employeeNumber": "123"}
-     */
     protected function flattenExtensionNamespaces(array $data): array
     {
-        foreach ($data as $key => $value) {
-            if (is_array($value) && str_starts_with($key, 'urn:')) {
-                foreach ($value as $attr => $attrValue) {
-                    $data[$attr] = $attrValue;
-                }
-                unset($data[$key]);
-            }
-        }
-
-        return $data;
+        return SchemaMetadataCache::for($this->schema)->normalizeAttributes($data);
     }
 
     public function newSchema(Request|Model $input, SchemaPatchOperator $patchOperator): ScimSchema

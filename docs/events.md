@@ -26,14 +26,17 @@ The package dispatches Laravel events during SCIM resource lifecycle operations.
 
 | Event | When |
 |---|---|
-| `scim.model.deleting` | Before deleting the model |
+| `scim.model.deleting` | Before deleting the model. A listener can return `false` to skip deletion. |
 | `scim.model.deleted` | After the model is deleted |
+
+Event names include the model class after the prefix, for example `scim.model.deleting: App\Models\User`. The deletion event stops at the first non-null listener response. Return `false` after handling a tenant-only removal to preserve the shared model and return HTTP 204.
 
 ## Listening to events
 
 Register listeners in a service provider:
 
 ```php
+use App\Models\User;
 use Illuminate\Support\Facades\Event;
 
 Event::listen('scim.model.creating', function ($model) {
@@ -48,10 +51,10 @@ Event::listen('scim.model.created', function ($model) {
     }
 });
 
-Event::listen('scim.model.deleting', function ($model) {
-    // Soft-delete instead of hard-delete
-    // Or run cleanup logic
-    Log::info("SCIM deleting {$model->getTable()} #{$model->getKey()}");
+Event::listen('scim.model.deleting: '.User::class, function (User $user) use ($tenant) {
+    $user->tenants()->detach($tenant->getKey());
+
+    return false;
 });
 ```
 

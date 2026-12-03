@@ -15,6 +15,7 @@ final readonly class ParameterMetadata
         public ?Type $parentType,
         public bool $isRelationship,
         public bool $isReadOnly,
+        public bool $hasDefault = false,
     ) {
     }
 }

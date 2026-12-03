@@ -22,4 +22,32 @@ final readonly class SchemaMetadata
         public array $writableParams,
     ) {
     }
+
+    public function canonicalAttribute(string $name): string
+    {
+        foreach ($this->properties as $property) {
+            if (strcasecmp($property->getName(), $name) === 0) {
+                return $property->getName();
+            }
+        }
+
+        return $name;
+    }
+
+    public function normalizeAttributes(array $data): array
+    {
+        $normalized = [];
+
+        foreach ($data as $name => $value) {
+            if (is_string($name) && str_starts_with(strtolower($name), 'urn:') && is_array($value)) {
+                foreach ($value as $attribute => $attributeValue) {
+                    $normalized[$this->canonicalAttribute((string) $attribute)] = $attributeValue;
+                }
+            } else {
+                $normalized[$this->canonicalAttribute((string) $name)] = $value;
+            }
+        }
+
+        return $normalized;
+    }
 }

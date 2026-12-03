@@ -2,16 +2,19 @@
 
 namespace OpenSoutheners\LaravelScim;
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 use Illuminate\Validation\ValidationException;
 use OpenSoutheners\LaravelScim\Exceptions\ScimErrorException;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 class ServiceProvider extends BaseServiceProvider
 {
@@ -53,12 +56,18 @@ class ServiceProvider extends BaseServiceProvider
             /** @var Builder $modelQuery */
             $modelQuery = $schema['model']::query();
 
-            if ($modelKey = $request->route('id')) {
-                $modelInstance = new $schema['model'];
+            if (($modelKey = $request->route('id')) !== null) {
+                SchemaQueryResolver::applySchemaScope($modelQuery, $schema['schema']);
 
-                $modelQuery = method_exists($modelInstance, 'resolveScimRouteBinding')
-                    ? $modelInstance->resolveScimRouteBinding($modelKey)
-                    : $modelInstance->resolveRouteBinding($modelKey);
+                $modelInstance = $modelQuery->getModel();
+
+                if (method_exists($modelInstance, 'resolveScimRouteBinding')) {
+                    $binding = $modelInstance->resolveScimRouteBinding($modelKey);
+                    abort_if($binding === null, 404);
+                    $modelKey = $binding->getKey();
+                }
+
+                $modelQuery = $modelQuery->whereKey($modelKey)->first();
             }
 
             abort_unless($modelQuery, 404);
@@ -96,13 +105,25 @@ class ServiceProvider extends BaseServiceProvider
             }
         });
 
-        $handler->renderable(function (HttpException $e, Request $request) {
+        $handler->renderable(function (HttpExceptionInterface $e, Request $request) {
             if ($request->routeIs('scim.v2.*')) {
+                $status = $e->getStatusCode();
+
                 return new JsonResponse([
                     'schemas' => ScimErrorException::SCIM_SCHEMAS,
-                    'status' => (string) $e->getStatusCode(),
-                    'detail' => $e->getMessage() ?: Response::$statusTexts[$e->getStatusCode()] ?? 'Error',
-                ], $e->getStatusCode());
+                    'status' => (string) $status,
+                    'detail' => ($status < 500 ? $e->getMessage() : '') ?: Response::$statusTexts[$status] ?? 'Error',
+                ], $status, $e->getHeaders());
+            }
+        });
+
+        $handler->renderable(function (Throwable $e, Request $request) {
+            if ($request->routeIs('scim.v2.*') && ! $e instanceof HttpExceptionInterface
+                && ! $e instanceof HttpResponseException && ! $e instanceof AuthenticationException) {
+                return new JsonResponse([
+                    'schemas' => ScimErrorException::SCIM_SCHEMAS,
+                    'status' => '500',
+                ], Response::HTTP_INTERNAL_SERVER_ERROR, ['Content-Type' => 'application/scim+json']);
             }
         });
     }

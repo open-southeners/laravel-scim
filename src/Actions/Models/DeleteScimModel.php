@@ -20,11 +20,11 @@ final class DeleteScimModel
         Gate::forUser($request->user())
             ->authorize('scim.'.$model->getTable().'.delete', [$model]);
 
-        event(event: 'scim.model.deleting: ' . get_class($model), payload: [$model]);
+        $deleting = event(event: 'scim.model.deleting: ' . get_class($model), payload: [$model], halt: true);
 
-        $model->delete();
-
-        event(event: 'scim.model.deleted: ' . get_class($model), payload: [$model]);
+        if ($deleting !== false && $model->delete()) {
+            event(event: 'scim.model.deleted: ' . get_class($model), payload: [$model]);
+        }
 
         return response()->noContent();
     }

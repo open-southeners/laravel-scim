@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Gate;
 use OpenSoutheners\LaravelScim\Actions\ApplyScimFiltersToQuery;
 use OpenSoutheners\LaravelScim\Repository;
 use OpenSoutheners\LaravelScim\SchemaMapper;
+use OpenSoutheners\LaravelScim\SchemaQueryResolver;
 
 class ListModelsForScim
 {
@@ -22,9 +23,8 @@ class ListModelsForScim
             ->authorize('scim.'.(new ($mapper->getModel()))->getTable().'.viewAny');
 
         return $mapper->applyQuery(function ($query) use ($request, $schemaClass) {
-            $schemaClass::query($query);
-
-            app(ApplyScimFiltersToQuery::class)->handle($query, $request, $schemaClass);
+            SchemaQueryResolver::applySchemaScope($query, $schemaClass);
+            $query->where(fn ($filters) => app(ApplyScimFiltersToQuery::class)->handle($filters, $request, $schemaClass));
         });
     }
 }

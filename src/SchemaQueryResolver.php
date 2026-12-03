@@ -20,6 +20,22 @@ class SchemaQueryResolver implements Responsable
     }
 
     /**
+     * Group schema constraints before adding resource IDs or client filters.
+     *
+     * @param  class-string<ScimSchema>  $schema
+     */
+    public static function applySchemaScope(Builder $query, string $schema): void
+    {
+        $schema::query($query);
+
+        $base = $query->getQuery();
+        $constraints = $base->forNestedWhere();
+        $constraints->mergeWheres($base->wheres ?? [], $base->getRawBindings()['where']);
+        $base->wheres = [];
+        $base->setBindings([], 'where')->addNestedWhereQuery($constraints);
+    }
+
+    /**
      * @param  \Closure(\Illuminate\Database\Eloquent\Builder): void  $callback
      */
     public function applyQuery(\Closure $callback): static
@@ -35,7 +51,9 @@ class SchemaQueryResolver implements Responsable
             return $this->query;
         }
 
-        return $this->query->first();
+        abort_unless($this->query, 404);
+
+        return $this->query->firstOrFail();
     }
 
     public function getModel(): Model
