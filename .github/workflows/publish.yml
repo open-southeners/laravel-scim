@@ -62,7 +62,7 @@ jobs:
     name: Announce on Telegram
     needs: build
     if: ${{ needs.build.outputs.stable == 'true' }}
-    uses: Pepebits/release-announce/.github/workflows/announce.yml@995de24932883caf9ea520d1d9c51f1737ac4e7b # v1
+    uses: Pepebits/release-announce/.github/workflows/announce.yml@6cc37df053991768501f24cb215bca7a85805437 # v1
     with:
       tag: ${{ github.ref_name }}
       notes_source: changelog
